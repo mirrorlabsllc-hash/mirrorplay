@@ -48,7 +48,7 @@ const TOUR_STEPS: TourStep[] = [
   {
     id: "voice",
     title: "Voice-First Experience",
-    description: "Mirror Play is designed for your voice. Tap the microphone to speak naturally, and our AI will analyze your tone, energy, and emotional clarity.",
+    description: "Mirror Play is designed for your voice. Tap the microphone to speak naturally, and receive practical feedback on your wording, clarity, and likely impact.",
     icon: Mic,
     iconColor: "#06b6d4",
     position: "center",
@@ -193,7 +193,7 @@ function OnboardingTourContent({ onComplete }: { onComplete: () => void }) {
           
           const elementCenterX = rect.left + rect.width / 2;
           const windowWidth = window.innerWidth;
-          const cardWidth = Math.min(windowWidth * 0.9, 400);
+          const cardWidth = Math.min(windowWidth * 0.9, 448);
           
           let cardX = elementCenterX - cardWidth / 2;
           cardX = Math.max(16, Math.min(cardX, windowWidth - cardWidth - 16));
@@ -234,6 +234,7 @@ function OnboardingTourContent({ onComplete }: { onComplete: () => void }) {
   const isLastStep = currentStep === TOUR_STEPS.length - 1;
   const StepIcon = step.icon;
   const hasHighlight = !!step.highlight && !!highlightRect;
+  const pinCardToHighlight = hasHighlight && !!cardPosition && window.innerHeight >= 480;
 
   return (
     <AnimatePresence>
@@ -284,134 +285,138 @@ function OnboardingTourContent({ onComplete }: { onComplete: () => void }) {
           </>
         )}
 
-        <motion.div
+        <div
           key={currentStep}
-          initial={{ opacity: 0, y: 20, scale: 0.95 }}
-          animate={{ opacity: 1, y: 0, scale: 1 }}
-          exit={{ opacity: 0, y: -20, scale: 0.95 }}
-          transition={{ type: "spring", duration: 0.5 }}
           className={cn(
             "absolute w-[90%] max-w-md",
-            hasHighlight ? "" : "left-1/2 -translate-x-1/2",
-            step.position === "center" && !hasHighlight ? "top-1/2 -translate-y-1/2" : ""
+            pinCardToHighlight
+              ? ""
+              : "left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
           )}
-          style={hasHighlight && cardPosition ? {
+          style={pinCardToHighlight ? {
             left: cardPosition.x,
             bottom: window.innerHeight - (highlightRect?.top || 0) + 24,
-          } : !step.position || step.position === "bottom" ? {
-            bottom: 120,
-            left: "50%",
-            transform: "translateX(-50%)",
           } : undefined}
         >
-          {hasHighlight && cardPosition && (
-            <motion.div
-              initial={{ opacity: 0, scaleY: 0 }}
-              animate={{ opacity: 1, scaleY: 1 }}
-              transition={{ delay: 0.3 }}
-              className="absolute -bottom-6 flex flex-col items-center"
-              style={{ left: cardPosition.arrowX - 8 }}
-            >
-              <div className="w-4 h-4 rotate-45 bg-card border-b-2 border-r-2 border-primary/50" />
+          <motion.div
+            initial={{ opacity: 0, y: 20, scale: 0.95 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -20, scale: 0.95 }}
+            transition={{ type: "spring", duration: 0.5 }}
+            className="w-full"
+          >
+            {pinCardToHighlight && (
               <motion.div
-                animate={{ height: [16, 24, 16] }}
-                transition={{ duration: 1.5, repeat: Infinity }}
-                className="w-0.5 bg-gradient-to-b from-primary/60 to-transparent -mt-2"
-                style={{ height: 20 }}
-              />
-            </motion.div>
-          )}
-          
-          <GlassCard className="p-6 relative" variant="glow">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="absolute top-2 right-2 h-8 w-8 text-muted-foreground hover:text-foreground"
-              onClick={onComplete}
-              data-testid="button-skip-tour"
-            >
-              <X className="w-4 h-4" />
-            </Button>
-
-            <div className="flex flex-col items-center text-center space-y-4">
-              <motion.div
-                initial={{ scale: 0 }}
-                animate={{ scale: 1 }}
-                transition={{ type: "spring", delay: 0.1 }}
-                className="w-16 h-16 rounded-full flex items-center justify-center"
-                style={{ backgroundColor: `${step.iconColor}20` }}
+                initial={{ opacity: 0, scaleY: 0 }}
+                animate={{ opacity: 1, scaleY: 1 }}
+                transition={{ delay: 0.3 }}
+                className="absolute -bottom-6 flex flex-col items-center"
+                style={{ left: cardPosition.arrowX - 8 }}
               >
-                <StepIcon className="w-8 h-8" style={{ color: step.iconColor }} />
+                <div className="w-4 h-4 rotate-45 bg-card border-b-2 border-r-2 border-primary/50" />
+                <motion.div
+                  animate={{ height: [16, 24, 16] }}
+                  transition={{ duration: 1.5, repeat: Infinity }}
+                  className="w-0.5 bg-gradient-to-b from-primary/60 to-transparent -mt-2"
+                  style={{ height: 20 }}
+                />
               </motion.div>
+            )}
 
-              <div className="space-y-2">
-                <h2 className="text-xl font-bold">{step.title}</h2>
-                <p className="text-sm text-muted-foreground leading-relaxed">
-                  {step.description}
-                </p>
-              </div>
+            <GlassCard
+              className="p-6 relative max-h-[calc(100dvh-2rem)] overflow-y-auto overscroll-contain"
+              variant="glow"
+            >
+              <Button
+                variant="ghost"
+                size="icon"
+                className="absolute top-2 right-2 h-8 w-8 text-muted-foreground hover:text-foreground"
+                onClick={onComplete}
+                data-testid="button-skip-tour"
+              >
+                <X className="w-4 h-4" />
+              </Button>
 
-              <div className="flex items-center gap-1.5 py-2">
-                {TOUR_STEPS.map((_, index) => (
-                  <button
-                    key={index}
-                    onClick={() => setCurrentStep(index)}
-                    className={cn(
-                      "w-2 h-2 rounded-full transition-all",
-                      index === currentStep 
-                        ? "bg-primary w-6" 
-                        : index < currentStep 
-                          ? "bg-primary/50" 
-                          : "bg-muted-foreground/30"
-                    )}
-                    data-testid={`tour-dot-${index}`}
-                  />
-                ))}
-              </div>
-
-              <div className="flex items-center gap-3 w-full pt-2">
-                {!isFirstStep && (
-                  <Button
-                    variant="outline"
-                    onClick={handlePrevious}
-                    className="flex-1 gap-2"
-                    data-testid="button-tour-previous"
-                  >
-                    <ChevronLeft className="w-4 h-4" />
-                    Back
-                  </Button>
-                )}
-                <Button
-                  onClick={handleNext}
-                  className={cn("gap-2", isFirstStep ? "w-full" : "flex-1")}
-                  data-testid="button-tour-next"
+              <div className="flex flex-col items-center text-center space-y-4">
+                <motion.div
+                  initial={{ scale: 0 }}
+                  animate={{ scale: 1 }}
+                  transition={{ type: "spring", delay: 0.1 }}
+                  className="w-16 h-16 rounded-full flex items-center justify-center"
+                  style={{ backgroundColor: `${step.iconColor}20` }}
                 >
-                  {isLastStep ? (
-                    <>
-                      Let's Go!
-                      <Sparkles className="w-4 h-4" />
-                    </>
-                  ) : (
-                    <>
-                      Next
-                      <ChevronRight className="w-4 h-4" />
-                    </>
+                  <StepIcon className="w-8 h-8" style={{ color: step.iconColor }} />
+                </motion.div>
+
+                <div className="space-y-2">
+                  <h2 className="text-xl font-bold">{step.title}</h2>
+                  <p className="text-sm text-muted-foreground leading-relaxed">
+                    {step.description}
+                  </p>
+                </div>
+
+                <div className="flex items-center gap-1.5 py-2">
+                  {TOUR_STEPS.map((_, index) => (
+                    <button
+                      key={index}
+                      onClick={() => setCurrentStep(index)}
+                      className={cn(
+                        "w-2 h-2 rounded-full transition-all",
+                        index === currentStep
+                          ? "bg-primary w-6"
+                          : index < currentStep
+                            ? "bg-primary/50"
+                            : "bg-muted-foreground/30"
+                      )}
+                      data-testid={`tour-dot-${index}`}
+                    />
+                  ))}
+                </div>
+
+                <div className="flex items-center gap-3 w-full pt-2">
+                  {!isFirstStep && (
+                    <Button
+                      variant="outline"
+                      onClick={handlePrevious}
+                      className="flex-1 gap-2"
+                      data-testid="button-tour-previous"
+                    >
+                      <ChevronLeft className="w-4 h-4" />
+                      Back
+                    </Button>
                   )}
-                </Button>
-              </div>
+                  <Button
+                    onClick={handleNext}
+                    className={cn("gap-2", isFirstStep ? "w-full" : "flex-1")}
+                    data-testid="button-tour-next"
+                  >
+                    {isLastStep ? (
+                      <>
+                        Let's Go!
+                        <Sparkles className="w-4 h-4" />
+                      </>
+                    ) : (
+                      <>
+                        Next
+                        <ChevronRight className="w-4 h-4" />
+                      </>
+                    )}
+                  </Button>
+                </div>
 
-              {isFirstStep && (
-                <button
-                  onClick={onComplete}
-                  className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  data-testid="button-skip-intro"
-                >
-                  Skip introduction
-                </button>
-              )}
-            </div>
-          </GlassCard>
-        </motion.div>
+                {isFirstStep && (
+                  <button
+                    onClick={onComplete}
+                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                    data-testid="button-skip-intro"
+                  >
+                    Skip introduction
+                  </button>
+                )}
+              </div>
+            </GlassCard>
+          </motion.div>
+        </div>
       </motion.div>
     </AnimatePresence>
   );
