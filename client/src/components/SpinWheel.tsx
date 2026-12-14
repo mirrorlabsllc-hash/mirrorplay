@@ -1,4 +1,4 @@
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect, useRef } from "react";
 import { motion } from "framer-motion";
 import { playSound } from "@/lib/sounds";
 import { 
@@ -21,10 +21,10 @@ export interface WheelCategory {
 export const WHEEL_CATEGORIES: WheelCategory[] = [
   { id: "workplace", label: "Workplace", color: "#f59e0b", icon: Briefcase, description: "Professional conversations" },
   { id: "relationships", label: "Relationships", color: "#ec4899", icon: Heart, description: "Personal connections" },
-  { id: "empathy", label: "Addressing Conflict", color: "#f97316", icon: MessageCircle, description: "Resolve a disagreement directly with the person involved." },
+  { id: "empathy", label: "Emotional Support", color: "#f97316", icon: HandHeart, description: "Offer compassion and understanding." },
   { id: "boundaries", label: "Boundaries", color: "#06b6d4", icon: ShieldCheck, description: "Setting healthy limits" },
   { id: "confidence", label: "Confidence", color: "#10b981", icon: Sparkles, description: "Self-assured expression" },
-  { id: "difficult", label: "Difficult Talks", color: "#f43f5e", icon: MessageCircle, description: "Challenging conversations" },
+  { id: "difficult", label: "Addressing Conflict", color: "#f43f5e", icon: MessageCircle, description: "Challenging conversations" },
 ];
 
 interface SpinWheelProps {
@@ -44,6 +44,8 @@ export function SpinWheel({
 }: SpinWheelProps) {
   const [rotation, setRotation] = useState(0);
   const [isSpinning, setIsSpinning] = useState(false);
+  const timer = useRef<number | undefined>(undefined);
+  useEffect(() => () => window.clearTimeout(timer.current), []);
   const spinning = externalSpinning ?? isSpinning;
 
   const segmentAngle = 360 / WHEEL_CATEGORIES.length;
@@ -79,13 +81,12 @@ export function SpinWheel({
     playSound("spin");
 
     const randomIndex = Math.floor(Math.random() * WHEEL_CATEGORIES.length);
-    const targetAngle = randomIndex * segmentAngle;
-    const spins = 5 + Math.random() * 3;
-    const totalRotation = rotation + (360 * spins) + (360 - targetAngle + segmentAngle / 2);
-    
-    setRotation(totalRotation);
+    // Align the chosen segment's center with the pointer at twelve o'clock.
+    const centerAngle = (randomIndex + 0.5) * segmentAngle;
+    const turns = Math.floor(rotation / 360) + 6 + Math.floor(Math.random() * 3);
+    setRotation(turns * 360 - centerAngle);
 
-    setTimeout(() => {
+    timer.current = window.setTimeout(() => {
       setIsSpinning(false);
       playSound("reward");
       onCategorySelected(WHEEL_CATEGORIES[randomIndex]);
@@ -113,6 +114,16 @@ export function SpinWheel({
           transition={{ 
             duration: 4, 
             ease: [0.2, 0.8, 0.2, 1],
+          }}
+          role="button"
+          aria-label="Spin the practice wheel"
+          aria-disabled={spinning || disabled}
+          tabIndex={disabled ? -1 : 0}
+          onKeyDown={(event) => {
+            if (event.key === "Enter" || event.key === " ") {
+              event.preventDefault();
+              spinWheel();
+            }
           }}
           onClick={spinWheel}
           data-testid="spin-wheel"

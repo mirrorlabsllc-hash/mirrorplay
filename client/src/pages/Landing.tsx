@@ -177,7 +177,7 @@ export default function Landing() {
           <nav className="hidden md:flex items-center gap-6 text-sm">
             <a href="#about" className="text-muted-foreground transition-colors" data-testid="link-nav-about">About</a>
             <a href="#how-it-works" className="text-muted-foreground transition-colors" data-testid="link-nav-how">How It Works</a>
-            <a href="#mission" className="text-muted-foreground transition-colors" data-testid="link-nav-mission">Mission</a>
+            <a href="#support" className="text-muted-foreground transition-colors" data-testid="link-nav-mission">Mission</a>
             <Link href="/faq" className="text-muted-foreground transition-colors" data-testid="link-nav-faq">FAQ</Link>
           </nav>
           <div className="flex items-center gap-2">

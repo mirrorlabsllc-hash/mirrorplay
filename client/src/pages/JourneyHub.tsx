@@ -4,9 +4,8 @@ import { Link } from "wouter";
 import { GlassCard } from "@/components/GlassCard";
 import { InteractiveGlassCard } from "@/components/InteractiveGlassCard";
 import { ProgressRing } from "@/components/ProgressRing";
-import { Badge } from "@/components/ui/badge";
 import {
-  BookOpen,
+  TrendingUp,
   Trophy,
   Star,
   ChevronRight,
@@ -21,32 +20,26 @@ export default function JourneyHub() {
     queryKey: ["/api/progress"],
   });
 
-  const { data: challengeData } = useQuery<{ count: number }>({
-    queryKey: ["/api/weekly-challenges/uncompleted-count"],
-  });
-
   const xpToNextLevel = 100;
   const currentLevelXp = progress ? (progress.totalXp || 0) % xpToNextLevel : 0;
   const levelProgress = (currentLevelXp / xpToNextLevel) * 100;
 
   const journeyItems = [
     {
-      id: "story",
-      icon: BookOpen,
-      title: "Story Mode",
-      description: "Guided emotional journey",
-      href: "/story",
+      id: "tone-journey",
+      icon: TrendingUp,
+      title: "Tone Journey",
+      description: "Review your tone across practice sessions",
+      href: "/tone-journey",
       color: "from-violet-500 to-purple-500",
-      badge: "5 Chapters",
     },
     {
-      id: "challenges",
+      id: "progress",
       icon: Trophy,
-      title: "Weekly Challenge",
-      description: "One focus, one goal",
-      href: "/challenges",
+      title: "Progress",
+      description: "See your practice history and achievements",
+      href: "/progress",
       color: "from-amber-500 to-orange-500",
-      badge: challengeData?.count ? "Active" : null,
     },
   ];
 
@@ -149,14 +142,7 @@ export default function JourneyHub() {
                   </div>
                   
                   <div className="flex-1">
-                    <div className="flex items-center gap-2">
-                      <h3 className="font-semibold">{item.title}</h3>
-                      {item.badge && (
-                        <Badge variant="secondary" className="text-xs">
-                          {item.badge}
-                        </Badge>
-                      )}
-                    </div>
+                    <h3 className="font-semibold">{item.title}</h3>
                     <p className="text-sm text-muted-foreground">{item.description}</p>
                   </div>
                   

@@ -1,3 +1,4 @@
+import { practiceFeedbackSchema } from "@shared/practiceAnalysis";
 import { useState, useEffect } from "react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { motion, AnimatePresence } from "framer-motion";
@@ -52,8 +53,7 @@ interface ToneAnalysis {
   primaryTone: string;
   secondaryTone?: string | null;
   toneScore: number;
-  energy: "low" | "medium" | "high";
-  pace: "slow" | "moderate" | "fast";
+  wordsPerMinute?: number;
   emotionalClarity: number;
   strengths: string[];
   areasToImprove: string[];
@@ -88,7 +88,6 @@ interface PracticeCategory {
   isNew?: boolean;
   requiredLevel?: number;
   requiresSubscription?: boolean;
-  questionCount: number;
 }
 
 const PRACTICE_CATEGORIES: PracticeCategory[] = [
@@ -99,7 +98,6 @@ const PRACTICE_CATEGORIES: PracticeCategory[] = [
     icon: HandHeart,
     iconBg: "#10b981",
     isNew: true,
-    questionCount: 5,
   },
   {
     id: "relationships",
@@ -108,16 +106,14 @@ const PRACTICE_CATEGORIES: PracticeCategory[] = [
     icon: Heart,
     iconBg: "#ec4899",
     isNew: true,
-    questionCount: 5,
   },
   {
-    id: "empathy",
+    id: "difficult",
     name: "Addressing Conflict",
     description: "Resolve a disagreement directly with the person involved.",
     icon: MessageSquare,
     iconBg: "#f97316",
     isNew: true,
-    questionCount: 5,
   },
 ];
 
@@ -129,7 +125,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: Briefcase,
     iconBg: "#dc2626",
     requiredLevel: 2,
-    questionCount: 5,
   },
   {
     id: "accountability",
@@ -138,7 +133,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: Check,
     iconBg: "#6366f1",
     requiredLevel: 3,
-    questionCount: 5,
   },
   {
     id: "boundaries",
@@ -147,7 +141,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: Shield,
     iconBg: "#6366f1",
     requiredLevel: 4,
-    questionCount: 5,
   },
   {
     id: "feedback",
@@ -156,7 +149,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: MessageSquare,
     iconBg: "#8b5cf6",
     requiredLevel: 5,
-    questionCount: 5,
   },
   {
     id: "negotiation",
@@ -165,7 +157,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: Handshake,
     iconBg: "#ec4899",
     requiredLevel: 6,
-    questionCount: 5,
   },
   {
     id: "needs",
@@ -174,7 +165,6 @@ const LOCKED_CATEGORIES: PracticeCategory[] = [
     icon: Zap,
     iconBg: "#f59e0b",
     requiredLevel: 7,
-    questionCount: 5,
   },
 ];
 
@@ -186,7 +176,6 @@ const SUBSCRIPTION_CATEGORIES: PracticeCategory[] = [
     icon: Crown,
     iconBg: "#f59e0b",
     requiresSubscription: true,
-    questionCount: 5,
   },
 ];
 
@@ -216,7 +205,7 @@ export default function PracticeHub() {
     enabled: !isAnonymous,
   });
 
-  const { data: loginData, isLoading: loginLoading } = useQuery<LoginRewardsResponse>({
+  const { data: loginData, isLoading: loginLoading, isError: rewardsFailed } = useQuery<LoginRewardsResponse>({
     queryKey: ["/api/login-rewards"],
     enabled: !isAnonymous,
   });
@@ -276,17 +265,21 @@ export default function PracticeHub() {
       return;
     }
 
+    if (rewardsFailed) {
+      setPhase("hub");
+      return;
+    }
+
     if (!progressLoading && !loginLoading && loginData) {
       if (!loginData.canClaimToday) {
         setPhase("hub");
       } else {
         setPhase("greeting");
-        setTimeout(() => {
-          claimMutation.mutate();
-        }, 2000);
+        const timer = window.setTimeout(() => claimMutation.mutate(), 2000);
+        return () => window.clearTimeout(timer);
       }
     }
-  }, [progressLoading, loginLoading, loginData, isAnonymous]);
+  }, [progressLoading, loginLoading, loginData, isAnonymous, rewardsFailed]);
 
   useEffect(() => {
     if (!isAnonymous && !isPaidUser && usageData && !usageData.allowed && phase === "hub") {
@@ -296,27 +289,25 @@ export default function PracticeHub() {
 
   const analyzeMutation = useMutation({
     mutationFn: async (data: { response: string; prompt: string; category: string; audioBase64?: string; duration?: number }) => {
+      // Do not abort this request client-side: the server may already have saved
+      // the session and rewards even if the browser stops waiting for a response.
       const res = await apiRequest("POST", "/api/practice/analyze-voice", data);
-      return res.json();
+      return practiceFeedbackSchema.parse(await res.json());
     },
     onSuccess: (result) => {
       setToneAnalysis({
-        primaryTone: result.tone || "Neutral",
-        secondaryTone: result.secondaryTone || null,
-        toneScore: result.score || 75,
-        energy: result.energy || "medium",
-        pace: result.pace || "moderate",
-        emotionalClarity: result.emotionalClarity || result.clarity || 70,
-        strengths: result.strengths || [],
-        areasToImprove: result.areasToImprove || [],
-        alternatives: result.exampleResponses || result.alternatives || [],
-        coachingTip:
-          result.coachingInsight ||
-          result.tip ||
-          "You kept your presence steady. Let it land with a clear finish, then add one line to guide the next step.",
-        whyItMatters: result.whyItMatters || null,
-        bodyLanguageTip: result.bodyLanguageTip || null,
-        xpEarned: result.xpEarned || 10,
+        primaryTone: result.tone,
+        secondaryTone: result.secondaryTone,
+        toneScore: result.score,
+        wordsPerMinute: result.audioDuration > 0 ? result.wordsPerMinute : undefined,
+        emotionalClarity: result.emotionalClarity,
+        strengths: result.strengths,
+        areasToImprove: result.areasToImprove,
+        alternatives: result.exampleResponses,
+        coachingTip: result.coachingInsight,
+        whyItMatters: result.whyItMatters ?? undefined,
+        bodyLanguageTip: result.bodyLanguageTip ?? undefined,
+        xpEarned: result.xpEarned,
       });
       setPhase("feedback");
       playSound("success");
@@ -330,8 +321,14 @@ export default function PracticeHub() {
 
       queryClient.invalidateQueries({ queryKey: ["/api/progress"] });
       queryClient.invalidateQueries({ queryKey: ["/api/subscription/usage"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/sessions/recent"] });
+      queryClient.invalidateQueries({ queryKey: ["/api/tone-journey"] });
     },
-    onError: () => {
+    onError: (error) => {
+      if (error.message.startsWith("402:")) {
+        setPhase("locked");
+        return;
+      }
       toast({
         title: "Analysis failed",
         description: "Please try again.",
@@ -394,8 +391,12 @@ export default function PracticeHub() {
 
     setCategorySessionsUsed(s => s + 1);
 
-    const wheelCategory = WHEEL_CATEGORIES.find(c => c.id === pendingCategory.id);
-    const categoryToUse = wheelCategory || WHEEL_CATEGORIES[0];
+    const categoryToUse = WHEEL_CATEGORIES.find(c => c.id === pendingCategory.id);
+    if (!categoryToUse) {
+      setShowConfirmModal(false);
+      toast({ title: "No prompts available for this category", description: "Please choose another category." });
+      return;
+    }
     
     setSelectedCategory(categoryToUse);
     const prompt = getRandomHandoff(categoryToUse.id);
@@ -413,15 +414,16 @@ export default function PracticeHub() {
     }, transition === "genie" ? 600 : transition === "bounce" ? 500 : 400);
   };
 
-  const handlePracticeComplete = (response: string, audioData?: string, duration?: number) => {
+  const handlePracticeComplete = async (response: string, audioData?: string, duration?: number) => {
     setLastResponse(response);
     
     if (selectedCategory && currentPrompt) {
-      analyzeMutation.mutate({
+      await analyzeMutation.mutateAsync({
         response,
         prompt: currentPrompt.line,
         category: selectedCategory.id,
-        audioBase64: audioData,
+        // The recorder has already transcribed the audio.
+        audioBase64: response ? undefined : audioData,
         duration,
       });
     }
@@ -716,8 +718,7 @@ export default function PracticeHub() {
           </DialogHeader>
           <div className="py-2">
             <p className="text-sm text-muted-foreground">
-              You'll run {pendingCategory?.questionCount || 5} scenario reps in this category.
-              This choice is locked for today unless you use a reroll.
+              Respond to one scenario by voice or text, then review your feedback.
             </p>
           </div>
           <DialogFooter className="gap-2 sm:gap-0">

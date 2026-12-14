@@ -14,6 +14,7 @@ export default defineConfig({
     },
   },
   root: ".",
+  publicDir: "client/public",
   build: {
     outDir: "dist",
     emptyOutDir: true,

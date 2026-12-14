@@ -1,4 +1,5 @@
 {
+  "env": { "SUPABASE_POOLER_HOST": "aws-1-us-east-1.pooler.supabase.com" },
   "rewrites": [
     { "source": "/(.*)", "destination": "/" }
   ]

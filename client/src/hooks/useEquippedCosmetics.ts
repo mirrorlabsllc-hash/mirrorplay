@@ -15,9 +15,10 @@ interface CosmeticMetadata {
   neon?: string;
 }
 
-export function useEquippedCosmetics() {
+export function useEquippedCosmetics(enabled = true) {
   const { data: equipped } = useQuery<EquippedWithItem[]>({
     queryKey: ["/api/inventory/equipped"],
+    enabled,
   });
 
   const equippedBackground = equipped?.find(e => e.item.category === "backgrounds");

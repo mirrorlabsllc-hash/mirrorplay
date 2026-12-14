@@ -6,6 +6,7 @@ import { useEquippedCosmetics } from "@/hooks/useEquippedCosmetics";
 interface AmbientBackgroundProps {
   className?: string;
   particleCount?: number;
+  loadCosmetics?: boolean;
 }
 
 function hexToRgba(hex: string, alpha: number): string {
@@ -33,10 +34,10 @@ function hexToRgba(hex: string, alpha: number): string {
   return `rgba(139, 92, 246, ${alpha})`;
 }
 
-export function AmbientBackground({ className, particleCount = 40 }: AmbientBackgroundProps) {
+export function AmbientBackground({ className, particleCount = 40, loadCosmetics = true }: AmbientBackgroundProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const prefersReducedMotion = useReducedMotion();
-  const { backgroundColors, hasEquippedBackground } = useEquippedCosmetics();
+  const { backgroundColors, hasEquippedBackground } = useEquippedCosmetics(loadCosmetics);
 
   useEffect(() => {
     const canvas = canvasRef.current;
