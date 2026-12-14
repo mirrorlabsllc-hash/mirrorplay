@@ -6,6 +6,7 @@ interface MysticalOrbProps {
   size?: "sm" | "md" | "lg" | "xl";
   isActive?: boolean;
   isSpeaking?: boolean;
+  showStartHint?: boolean;
   onClick?: () => void;
   className?: string;
   use3D?: boolean;
@@ -25,6 +26,7 @@ export function MysticalOrb({
   size = "lg",
   isActive = false,
   isSpeaking = false,
+  showStartHint = true,
   onClick,
   className = "",
   use3D = true,
@@ -431,7 +433,7 @@ export function MysticalOrb({
 
       {/* Floating hint text */}
       <AnimatePresence>
-        {isActive && !isSpeaking && (
+        {showStartHint && isActive && !isSpeaking && (
           <motion.div
             className="absolute -bottom-10 text-sm text-muted-foreground whitespace-nowrap"
             initial={{ opacity: 0, y: -5 }}

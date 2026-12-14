@@ -1,11 +1,12 @@
 import { useState, useRef, useEffect, useCallback } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion } from "framer-motion";
 import { MysticalOrb } from "@/components/MysticalOrb";
 import { Button } from "@/components/ui/button";
 import { GlassCard } from "@/components/GlassCard";
 import { Mic, Square, Keyboard, RefreshCw, ArrowRight, Loader2, Volume2 } from "lucide-react";
 import { Textarea } from "@/components/ui/textarea";
 import { apiRequest } from "@/lib/queryClient";
+import { microphoneHelp, startPracticeRecorder } from "@/lib/practiceRecorder";
 import type { WheelCategory } from "@/components/SpinWheel";
 import type { PracticeHandoff } from "@shared/promptBank";
 
@@ -17,7 +18,7 @@ interface VoicePracticeSessionProps {
   isProcessing?: boolean;
 }
 
-type SessionPhase = "ai-speaking" | "ready" | "recording" | "processing" | "text-input";
+type SessionPhase = "ai-speaking" | "ready" | "mic-error" | "recording" | "processing" | "text-input";
 
 export function VoicePracticeSession({
   category,
@@ -35,6 +36,7 @@ export function VoicePracticeSession({
   const [error, setError] = useState("");
 
   const attemptRef = useRef(0);
+  const permissionTimer = useRef<number | null>(null);
   const finishRecordingRef = useRef<(() => void) | null>(null);
 
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
@@ -79,10 +81,18 @@ export function VoicePracticeSession({
     }
   }, [prompt.line]);
 
+  const clearPermissionTimer = useCallback(() => {
+    if (permissionTimer.current !== null) window.clearTimeout(permissionTimer.current);
+    permissionTimer.current = null;
+  }, []);
+
   const releaseMic = useCallback(() => {
+    clearPermissionTimer();
     finishRecordingRef.current = null;
     if (timerRef.current !== null) clearInterval(timerRef.current);
     if (animationFrameRef.current !== null) cancelAnimationFrame(animationFrameRef.current);
+    timerRef.current = null;
+    animationFrameRef.current = null;
     streamRef.current?.getTracks().forEach(track => track.stop());
     streamRef.current = null;
     analyserRef.current = null;
@@ -91,7 +101,7 @@ export function VoicePracticeSession({
     }
     audioContextRef.current = null;
     setAudioLevel(0);
-  }, []);
+  }, [clearPermissionTimer]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -108,9 +118,9 @@ export function VoicePracticeSession({
         recorder.onstop = null;
         recorder.ondataavailable = null;
         recorder.onerror = null;
-        if (recorder.state !== "inactive") recorder.stop();
         mediaRecorderRef.current = null;
       }
+      // Ending every track stops the recorder without submitting a response.
       releaseMic();
       sessionRef.current = null;
     };
@@ -130,80 +140,106 @@ export function VoicePracticeSession({
     }
   }, []);
 
-  const startRecording = async () => {
-    if (requestingMic || mediaRecorderRef.current) return;
-    const attempt = ++attemptRef.current;
-    setRequestingMic(true);
-    setError("");
+  const startLevelMeter = (stream: MediaStream) => {
+    // The orb reads the stream independently. Its animation must never gate capture.
+    if (typeof AudioContext === "undefined") return;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-      if (attempt !== attemptRef.current) {
-        stream.getTracks().forEach(track => track.stop());
-        return;
-      }
-      streamRef.current = stream;
-
-      audioContextRef.current = new AudioContext();
-      const source = audioContextRef.current.createMediaStreamSource(stream);
-      analyserRef.current = audioContextRef.current.createAnalyser();
-      analyserRef.current.fftSize = 256;
-      source.connect(analyserRef.current);
-
-      const mimeTypes = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg', ''];
-      const mimeType = mimeTypes.find(type => type === '' || MediaRecorder.isTypeSupported(type)) || '';
-      
-      const options: MediaRecorderOptions = mimeType ? { mimeType } : {};
-      const recorder = new MediaRecorder(stream, options);
-      mediaRecorderRef.current = recorder;
-      const chunks: Blob[] = [];
-      recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunks.push(event.data);
-      };
-      const interrupted = () => {
-        if (attempt !== attemptRef.current) return;
-        attemptRef.current++;
-        mediaRecorderRef.current = null;
-        releaseMic();
-        setError("Recording was interrupted. Try again or type your response.");
-        setPhase("text-input");
-      };
-      recorder.onstop = interrupted;
-      recorder.onerror = interrupted;
-
-      recorder.start(100);
-      const started = performance.now();
-      finishRecordingRef.current = () => {
-        if (recorder.state !== "recording") return;
-        const duration = Math.max(1, Math.round((performance.now() - started) / 1000));
-        setPhase("processing");
-        // Only an explicit stop should upload the response.
-        recorder.onstop = () => {
-          if (attempt !== attemptRef.current) return;
-          mediaRecorderRef.current = null;
-          void processRecording(new Blob(chunks, { type: recorder.mimeType }), duration, attempt);
-        };
-        recorder.stop();
-        releaseMic();
-      };
-      setRequestingMic(false);
-      setPhase("recording");
-      setRecordingTime(0);
-      
-      timerRef.current = window.setInterval(() => {
-        setRecordingTime(Math.floor((performance.now() - started) / 1000));
-      }, 1000);
-
+      const context = new AudioContext();
+      audioContextRef.current = context;
+      const source = context.createMediaStreamSource(stream);
+      const analyser = context.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyserRef.current = analyser;
       animationFrameRef.current = requestAnimationFrame(updateAudioLevel);
-    } catch (err) {
+    } catch {
+      // Recording can continue without a level meter. releaseMic closes the context.
+      analyserRef.current = null;
+    }
+  };
+
+  const startRecording = async () => {
+    if (permissionTimer.current !== null || mediaRecorderRef.current || !sessionRef.current) return;
+    const attempt = ++attemptRef.current;
+    const fail = (message: string) => {
       if (attempt !== attemptRef.current) return;
+      attemptRef.current++;
       mediaRecorderRef.current = null;
       releaseMic();
       setRequestingMic(false);
-      setError(err instanceof DOMException && err.name === "NotAllowedError"
-        ? "Allow microphone access in your browser, then try again or type your response."
-        : "Microphone unavailable. Try again or type your response.");
-      setPhase("text-input");
+      setError(message);
+      setPhase("mic-error");
+    };
+
+    if (!window.isSecureContext) {
+      return fail("Microphone access needs a secure connection. Open https://mirrorplay.app in your browser.");
     }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+      return fail("This browser can’t record audio here. Open Mirror Play directly in an up-to-date browser or type instead.");
+    }
+
+    setRequestingMic(true);
+    setError("");
+    permissionTimer.current = window.setTimeout(() => {
+      fail("No response from the microphone. Check your browser’s permission prompt or site settings, then retry.");
+    }, 30000);
+    let stream: MediaStream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (error) {
+      return fail(microphoneHelp(error, /Android/i.test(navigator.userAgent)));
+    }
+    // getUserMedia cannot be cancelled. Never record a late grant after leaving or typing.
+    if (attempt !== attemptRef.current) {
+      stream.getTracks().forEach(track => track.stop());
+      return;
+    }
+    clearPermissionTimer();
+    streamRef.current = stream;
+    if (!stream.getAudioTracks().some(track => track.readyState === "live")) {
+      return fail("No active microphone was found. Check your microphone or headset, then retry.");
+    }
+
+    let recorder: MediaRecorder;
+    try {
+      recorder = startPracticeRecorder(stream);
+    } catch {
+      return fail("Your microphone connected, but recording couldn’t start. Retry or open Mirror Play in another browser.");
+    }
+    mediaRecorderRef.current = recorder;
+    const chunks: Blob[] = [];
+    recorder.ondataavailable = (event) => {
+      if (event.data.size > 0) chunks.push(event.data);
+    };
+    const interrupted = () => fail("Recording was interrupted. Try again or type your response.");
+    recorder.onstop = interrupted;
+    recorder.onerror = interrupted;
+
+    const started = performance.now();
+    finishRecordingRef.current = () => {
+      if (recorder.state !== "recording") return interrupted();
+      const duration = Math.max(1, Math.round((performance.now() - started) / 1000));
+      setPhase("processing");
+      // Only an explicit stop should upload the response.
+      recorder.onstop = () => {
+        if (attempt !== attemptRef.current) return;
+        mediaRecorderRef.current = null;
+        void processRecording(new Blob(chunks, { type: recorder.mimeType }), duration, attempt);
+      };
+      try {
+        recorder.stop();
+      } catch {
+        return interrupted();
+      }
+      releaseMic();
+    };
+    setRequestingMic(false);
+    setPhase("recording");
+    setRecordingTime(0);
+    timerRef.current = window.setInterval(() => {
+      setRecordingTime(Math.floor((performance.now() - started) / 1000));
+    }, 1000);
+    startLevelMeter(stream);
   };
 
   const stopRecording = () => finishRecordingRef.current?.();
@@ -266,6 +302,7 @@ export function VoicePracticeSession({
   };
 
   const CategoryIcon = category.icon;
+  const readyToRecord = phase === "ready" || phase === "mic-error";
 
   return (
     <div className="flex flex-col items-center gap-6 w-full max-w-lg mx-auto px-4">
@@ -296,7 +333,11 @@ export function VoicePracticeSession({
           <p className="text-lg text-center leading-relaxed" data-testid="practice-prompt">
             {prompt.line}
           </p>
-          <p className="text-sm text-center text-muted-foreground mt-2">Tap to speak.</p>
+          {phase === "recording" && (
+            <p className="text-sm text-center text-muted-foreground mt-2" role="status">
+              Recording. Tap Done when you finish.
+            </p>
+          )}
         </GlassCard>
       </motion.div>
 
@@ -308,9 +349,10 @@ export function VoicePracticeSession({
       >
         <MysticalOrb
           size="lg"
+          showStartHint={false}
           isActive={phase === "recording"}
           isSpeaking={isSpeaking || (phase === "recording" && audioLevel > 0.1)}
-          onClick={phase === "ready" ? startRecording : phase === "recording" ? stopRecording : undefined}
+          onClick={readyToRecord && !requestingMic ? startRecording : phase === "recording" ? stopRecording : undefined}
           data-testid="practice-orb"
         />
         
@@ -356,13 +398,13 @@ export function VoicePracticeSession({
       </motion.div>
 
       {error && <p role="alert" className="text-sm text-center">{error}</p>}
-      <AnimatePresence mode="wait">
+      {/* Remove old controls immediately so a late tap cannot start the mic while typing. */}
+      <>
         {phase === "ai-speaking" && (
           <motion.div
             key="ai-speaking"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
             className="flex flex-col items-center gap-3 mt-4"
           >
@@ -372,12 +414,11 @@ export function VoicePracticeSession({
           </motion.div>
         )}
 
-        {phase === "ready" && (
+        {readyToRecord && (
           <motion.div
             key="ready"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
             className="flex flex-col items-center gap-6 mt-4"
           >
@@ -390,11 +431,11 @@ export function VoicePracticeSession({
                 size="lg" 
                 onClick={startRecording}
                 disabled={requestingMic}
-                className="gap-3 px-8 py-6 text-lg"
+                className="gap-3 px-5 py-5 text-base sm:px-8 sm:py-6 sm:text-lg"
                 data-testid="button-start-recording"
               >
                 <Mic className="w-6 h-6" />
-                {requestingMic ? "Waiting for microphone..." : "Tap to Speak"}
+                {requestingMic ? "Waiting for mic…" : phase === "mic-error" ? "Retry microphone" : "Tap to Speak"}
               </Button>
             </motion.div>
             
@@ -403,12 +444,14 @@ export function VoicePracticeSession({
               animate={{ opacity: 1 }}
               transition={{ delay: 0.3 }}
               onClick={() => {
+                if (mediaRecorderRef.current) return;
                 attemptRef.current++;
+                clearPermissionTimer();
                 setError("");
                 setRequestingMic(false);
                 setPhase("text-input");
               }}
-              className="text-xs text-muted-foreground/60 hover:text-muted-foreground transition-colors flex items-center gap-1"
+              className="min-h-11 text-sm text-muted-foreground hover:text-foreground transition-colors flex items-center gap-1"
               data-testid="button-switch-to-text"
             >
               <Keyboard className="w-3 h-3" />
@@ -422,11 +465,9 @@ export function VoicePracticeSession({
             key="recording"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
             className="flex flex-col items-center gap-4 mt-4"
           >
-            <p className="text-sm text-muted-foreground">Speak your response...</p>
             <Button
               variant="outline"
               size="lg"
@@ -445,7 +486,6 @@ export function VoicePracticeSession({
             key="processing"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
             transition={{ duration: 0.3 }}
             className="flex flex-col items-center gap-3 mt-4"
           >
@@ -461,7 +501,6 @@ export function VoicePracticeSession({
             key="text-input"
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
             transition={{ duration: 0.4 }}
             className="w-full space-y-4 mt-4"
           >
@@ -496,9 +535,9 @@ export function VoicePracticeSession({
             </div>
           </motion.div>
         )}
-      </AnimatePresence>
+      </>
 
-      {(phase === "ready" || phase === "text-input") && !requestingMic && !isProcessing && (
+      {(readyToRecord || phase === "text-input") && !requestingMic && !isProcessing && (
         <motion.div
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
