@@ -3,8 +3,6 @@ import { GlassCard } from "@/components/GlassCard";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { 
-  Zap, 
-  Volume2, 
   Heart, 
   Sparkles, 
   ArrowRight,
@@ -23,8 +21,7 @@ interface ToneAnalysis {
   primaryTone: string;
   secondaryTone?: string | null;
   toneScore: number;
-  energy: "low" | "medium" | "high";
-  pace: "slow" | "moderate" | "fast";
+  wordsPerMinute?: number;
   emotionalClarity: number;
   strengths: string[];
   areasToImprove: string[];
@@ -52,30 +49,6 @@ const TONE_COLORS: Record<string, string> = {
   anxious: "#a855f7",
   aggressive: "#ef4444",
   passive: "#6b7280",
-};
-
-const getEnergyIcon = (energy: string) => {
-  switch (energy) {
-    case "high": return <Zap className="w-4 h-4 text-yellow-400" />;
-    case "medium": return <Volume2 className="w-4 h-4 text-blue-400" />;
-    default: return <Heart className="w-4 h-4 text-pink-400" />;
-  }
-};
-
-const getEnergyLabel = (energy: string) => {
-  switch (energy) {
-    case "high": return "High Energy";
-    case "medium": return "Balanced";
-    default: return "Calm & Grounded";
-  }
-};
-
-const getPaceLabel = (pace: string) => {
-  switch (pace) {
-    case "fast": return "Quick pace";
-    case "slow": return "Thoughtful pace";
-    default: return "Steady pace";
-  }
 };
 
 export function ToneFeedback({
@@ -140,14 +113,12 @@ export function ToneFeedback({
           </Badge>
         </div>
 
-        <div className="flex items-center gap-4 text-sm text-muted-foreground">
-          <div className="flex items-center gap-1.5" data-testid="energy-indicator">
-            {getEnergyIcon(analysis.energy)}
-            <span>{getEnergyLabel(analysis.energy)}</span>
-          </div>
-          <div className="w-px h-4 bg-border" />
-          <span data-testid="pace-indicator">{getPaceLabel(analysis.pace)}</span>
-        </div>
+        <p className="text-sm text-muted-foreground">
+          Feedback is based on your wording.
+          {analysis.wordsPerMinute !== undefined && (
+            <span data-testid="pace-indicator"> Estimated pace of {analysis.wordsPerMinute} words per minute.</span>
+          )}
+        </p>
 
         <div className="pt-2">
           <div className="flex items-center justify-between text-sm mb-1.5">

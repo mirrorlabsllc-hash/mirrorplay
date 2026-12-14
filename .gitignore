@@ -5,6 +5,7 @@ dist/
 .env*
 .env.local
 .env.production
+!.env.example
 *.tar.gz
 .cache/
 *.zip

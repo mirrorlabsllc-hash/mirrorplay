@@ -6,6 +6,7 @@ import { supabase } from "@/lib/supabase";
 import type { Session } from "@supabase/supabase-js";
 
 async function fetchUser(): Promise<User | null> {
+  if (!supabase) return null;
   const { data } = await supabase.auth.getSession();
   const accessToken = data.session?.access_token;
   if (!accessToken) {
@@ -29,7 +30,7 @@ async function fetchUser(): Promise<User | null> {
 }
 
 async function logout(): Promise<void> {
-  await supabase.auth.signOut();
+  await supabase?.auth.signOut();
   window.location.href = "/";
 }
 
@@ -60,6 +61,11 @@ export function useAuth() {
   );
 
   useEffect(() => {
+    if (!supabase) {
+      setInitialized(true);
+      return;
+    }
+
     let active = true;
 
     supabase.auth.getSession().then(({ data }) => {

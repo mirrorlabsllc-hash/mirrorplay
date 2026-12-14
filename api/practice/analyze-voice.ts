@@ -1,3 +1,4 @@
+import { coachingSchema } from "../../shared/practiceAnalysis.js";
 import { storage } from "../../lib/storage.js";
 import { requireSupabaseUser, SupabaseAuthError } from "../../lib/supabaseServer.js";
 import { requireOpenAI, handleOpenAIError } from "../../lib/services/openaiClient.js";
@@ -46,7 +47,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
       });
     }
 
-    const audioDuration = duration || 0;
+    const audioDuration = typeof duration === "number" && Number.isFinite(duration) && duration > 0 ? Math.round(duration) : 0;
     let transcribedText = textResponse;
 
     if (audioBase64 && !textResponse) {
@@ -107,6 +108,8 @@ export default async function handler(req: ReqLike, res: ResLike) {
           role: "system",
           content: `You are a voice-first communication coach. Deliver presence (emotional awareness) plus performance (communication effectiveness). Never ask questions. No theory or meta commentary. Calm, precise, human.
             
+Only the words are available. Assess the wording and likely impact. Do not claim to have heard volume, pitch, pace, or observed body language.
+
 Category voice:
 - relationships: safety, attunement, emotional impact; warm and connecting.
 - workplace: clarity, professionalism, boundaries, outcomes.
@@ -124,23 +127,19 @@ Fields to return:
 - tone: primary tone label
 - secondaryTone: secondary tone label or null
 - score: 0-100
-- energy: "low" | "medium" | "high"
-- pace: "slow" | "moderate" | "fast"
 - emotionalClarity: 0-100 clarity
 - strengths: 2-3 short observation sentences (presence/performance focus)
 - areasToImprove: 2-3 short observation sentences (action-oriented, no questions)
 - coachingInsight: 2-3 sentences in order: presence reflection, performance insight, forward cue. Spoken-friendly, no questions.
 - exampleResponses: 3 concise alternative phrasings (one sentence each; no questions)
-- whyItMatters: 1-2 short sentences linking their delivery to impact
-- bodyLanguageTip: 1 short line on delivery/pace/voice/stance
+- whyItMatters: 1-2 short sentences linking their wording to its likely impact
+- bodyLanguageTip: 1 short, future-facing practice suggestion for the next attempt. It may suggest posture, breath, pacing, or vocal delivery, but it must never claim those qualities were observed or heard.
 
 JSON only:
 {
   "tone": "string",
   "secondaryTone": "string or null",
   "score": number,
-  "energy": "low" | "medium" | "high",
-  "pace": "slow" | "moderate" | "fast",
   "emotionalClarity": number,
   "strengths": ["string"],
   "areasToImprove": ["string"],
@@ -158,9 +157,12 @@ JSON only:
       response_format: { type: "json_object" },
     });
 
-    const result = JSON.parse(analysis.choices[0].message.content || "{}");
-
-    const score = result.score || 50;
+    const parsed = coachingSchema.safeParse(JSON.parse(analysis.choices[0]?.message.content || "{}"));
+    if (!parsed.success) {
+      return res.status(502).json({ message: "Incomplete feedback. Please try again." });
+    }
+    const result = parsed.data;
+    const score = result.score;
     const baseXp = Math.floor(15 + (score / 100) * 25);
     const ppEarned = Math.floor(8 + (score / 100) * 12);
 
@@ -169,7 +171,9 @@ JSON only:
     const xpEarned = Math.floor(baseXp * multiplier) + streakBonus;
 
     let paceFeedback = "Good pace";
-    if (wordsPerMinute < 100) {
+    if (!audioDuration) {
+      paceFeedback = "No recording duration available";
+    } else if (wordsPerMinute < 100) {
       paceFeedback = "Speaking slowly - try to increase pace slightly";
     } else if (wordsPerMinute > 170) {
       paceFeedback = "Speaking quickly - try to slow down for clarity";
@@ -185,12 +189,8 @@ JSON only:
       mode: "voice",
       tone: result.tone,
       score,
-      tips: result.coachingInsight
-        ? [result.coachingInsight]
-        : result.tip
-          ? [result.tip]
-          : [],
-      exampleResponses: result.exampleResponses || result.alternatives || [],
+      tips: [result.coachingInsight],
+      exampleResponses: result.exampleResponses,
       audioDuration,
       wordsPerMinute,
       fillerWordCount,
@@ -207,7 +207,7 @@ JSON only:
           messages: [
             {
               role: "system",
-              content: `You are an expert communication and voice coach. Analyze this excellent spoken response and explain what made it exceptional. Generate a short title (5-8 words), extract a key excerpt (1-2 sentences from the transcription that showcase the best part), provide an AI insight (2-3 sentences explaining what made it great including any notable vocal delivery aspects), and suggest 2-3 relevant tags.
+              content: `You are an expert communication coach. Analyze the wording of this excellent transcribed response and explain what made it effective. Generate a short title (5-8 words), extract a key excerpt (1-2 sentences from the transcription that showcase the best part), provide an AI insight (2-3 sentences explaining the specific wording choices and their likely impact), and suggest 2-3 relevant tags. You did not hear the recording or observe the speaker, so never claim to know their pitch, volume, vocal delivery, pace, or body language.
                 
 Respond in JSON format:
 {
@@ -219,7 +219,7 @@ Respond in JSON format:
             },
             {
               role: "user",
-              content: `Scenario: ${prompt}\n\nSpoken Response (score: ${score}): ${transcribedText}\nTone: ${result.tone}\nCategory: ${category || "general"}\nWords Per Minute: ${wordsPerMinute}`,
+              content: `Scenario: ${prompt}\n\nTranscribed Response (score: ${score}): ${transcribedText}\nTone: ${result.tone}\nCategory: ${category || "general"}`,
             },
           ],
           response_format: { type: "json_object" },

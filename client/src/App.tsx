@@ -1,5 +1,5 @@
 import { useState, useEffect } from "react";
-import { Switch, Route, useLocation } from "wouter";
+import { Switch, Route, Redirect, useLocation } from "wouter";
 import { queryClient } from "./lib/queryClient";
 import { QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { Toaster } from "@/components/ui/toaster";
@@ -62,6 +62,8 @@ function AnimatedRoutes() {
           <Route path="/app" component={PracticeHub} />
           <Route path="/" component={PracticeHub} />
           <Route path="/journey" component={JourneyHub} />
+          <Route path="/story"><Redirect to="/journey" replace /></Route>
+          <Route path="/challenges"><Redirect to="/journey" replace /></Route>
           <Route path="/profile" component={Profile} />
           
           {/* Practice sub-routes */}
@@ -105,7 +107,7 @@ function AuthenticatedApp() {
     if (isSigningOut) return;
     setIsSigningOut(true);
     try {
-      await supabase.auth.signOut();
+      await supabase?.auth.signOut();
     } finally {
       window.location.href = "/";
     }
@@ -150,9 +152,9 @@ function UnauthenticatedApp() {
   
   return (
     <div className="min-h-screen bg-background relative">
-      <AmbientBackground />
+      <AmbientBackground loadCosmetics={false} />
       <main className="relative z-10">
-        <AnimatePresence mode="wait">
+        <AnimatePresence mode="wait" onExitComplete={() => window.scrollTo(0, 0)}>
           <motion.div
             key={location}
             initial={pageTransition.initial}

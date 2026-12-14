@@ -64,6 +64,7 @@ export default function Login() {
 
   const handleEmailLogin = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!supabase) return;
     setIsLoading(true);
 
     try {
@@ -118,6 +119,7 @@ export default function Login() {
   };
 
   const handleGoogleLogin = async () => {
+    if (!supabase) return;
     const { error } = await supabase.auth.signInWithOAuth({
       provider: "google",
     });
@@ -139,25 +141,27 @@ export default function Login() {
         className="w-full max-w-sm"
       >
         <div className="text-center mb-8">
-          <Link href="/">
-            <a className="inline-flex items-center gap-2 mb-6">
-              <img
-                src="/images/login-bg.jpg"
-                alt="Mirror Labs"
-                className="w-12 h-12 rounded-lg"
-              />
-              <span className="text-xl font-semibold">Mirror Play</span>
-            </a>
+          <Link href="/" className="inline-flex items-center gap-2 mb-6">
+            <img
+              src="/images/login-bg.jpg"
+              alt="Mirror Labs"
+              className="w-12 h-12 rounded-lg"
+            />
+            <span className="text-xl font-semibold">Mirror Play</span>
           </Link>
           <h1 className="text-2xl font-bold mb-2">
-            {showEmailForm
+            {!supabase
+              ? "Sign-in unavailable"
+              : showEmailForm
               ? isRegistering
                 ? "Create your account"
                 : "Sign in with email"
               : "Welcome"}
           </h1>
           <p className="text-muted-foreground">
-            {showEmailForm
+            {!supabase
+              ? "Please try again later."
+              : showEmailForm
               ? isRegistering
                 ? "Start your emotional intelligence journey"
                 : "Enter your credentials to continue"
@@ -172,7 +176,7 @@ export default function Login() {
           </div>
         )}
 
-        {!showEmailForm ? (
+        {supabase && (!showEmailForm ? (
           <div className="space-y-3">
             <Button
               variant="outline"
@@ -331,7 +335,7 @@ export default function Login() {
               )}
             </p>
           </form>
-        )}
+        ))}
 
         <p className="text-center text-xs text-muted-foreground mt-8">
           By continuing, you agree to our{" "}

@@ -1,5 +1,4 @@
 import { storage } from "./storage.js";
-import { stripe } from "./stripe.js";
 
 export type SubscriptionTier = 'free' | 'peace_plus' | 'pro_mind';
 
@@ -28,6 +27,7 @@ async function getStripeTierFromApi(customerId: string): Promise<SubscriptionTie
     return "free";
   }
 
+  const { stripe } = await import("./stripe.js");
   const subscriptions = await stripe.subscriptions.list({
     customer: customerId,
     status: "all",
