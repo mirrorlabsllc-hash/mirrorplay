@@ -1,6 +1,7 @@
 import { requireSupabaseUser, SupabaseAuthError } from "../lib/supabaseServer.js";
 import { requireOpenAI, handleOpenAIError } from "../lib/services/openaiClient.js";
 import { getJsonBody, type ReqLike, type ResLike } from "../lib/apiUtils.js";
+import { createPracticeAudioFile } from "../lib/practiceAudio.js";
 
 export default async function handler(req: ReqLike, res: ResLike) {
   if (req.method !== "POST") {
@@ -18,7 +19,7 @@ export default async function handler(req: ReqLike, res: ResLike) {
     }
 
     const audioBuffer = Buffer.from(audioBase64, "base64");
-    const audioFile = new File([audioBuffer], "audio.webm", { type: "audio/webm" });
+    const audioFile = createPracticeAudioFile(audioBuffer);
 
     const transcription = await requireOpenAI().audio.transcriptions.create({
       file: audioFile,
